@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 import tkinter as tk
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -101,6 +102,35 @@ except KeyboardInterrupt:
         self.window.handle({'event': 'error', 'message': 'Calibration failed'})
         self.window.handle({'event': 'exit', 'code': 1})
         self.assertEqual(self.window.status.get(), 'Calibration failed')
+
+    def test_export_all_moves_while_reviewing_an_earlier_position(self):
+        moves, position = [], START
+        for index, move in enumerate(['a3a4', 'a6a5', 'a4a5']):
+            moves.append(move)
+            position = apply_move(position, move, 'red' if index % 2 == 0 else 'black')
+            self.window.handle(dict(event='board', position=position, moves=list(moves), actor='black' if len(moves) % 2 else 'red', side='black'))
+        self.window.handle(dict(event='result', message='player #1 wins'))
+        self.window.review_action('first')
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'game.txt'
+            with patch('gui.filedialog.asksaveasfilename', return_value=str(path)):
+                self.window.export_record('dhtmlxq')
+            text = path.read_text(encoding='utf-8')
+            self.assertIn('[DhtmlXQ_movelist]060503040504[/DhtmlXQ_movelist]', text)
+            self.assertIn('player #1 wins', text)
+        self.assertEqual(self.window.review.ply, 0)
+        self.assertEqual(self.window.position, position)
+        with patch.object(self.root, 'clipboard_clear'), patch.object(self.root, 'clipboard_append') as clipboard:
+            self.window.copy_record()
+            self.assertIn('[DhtmlXQ_movelist]060503040504[/DhtmlXQ_movelist]', clipboard.call_args.args[0])
+        self.window.reset_game()
+        self.assertIsNone(self.window.record_result)
+
+    def test_empty_record_and_cancelled_export(self):
+        with patch('gui.messagebox.showinfo') as info, patch('gui.filedialog.asksaveasfilename') as dialog:
+            self.window.export_record('text')
+            info.assert_called_once()
+            dialog.assert_not_called()
 
     def test_review_moves_without_rewinding_live_game(self):
         moves, position = [], START

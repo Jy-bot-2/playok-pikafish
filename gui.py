@@ -1,6 +1,7 @@
 """Desktop dashboard for the PlayOK player; the browser runs in a child process."""
 
 import json
+from datetime import datetime
 import os
 from pathlib import Path
 import queue
@@ -16,6 +17,7 @@ from tkinter import font as tkfont
 from board import START, square_index
 from move_settings import parse_depth, save_movetime, seconds_to_milliseconds
 from review import MoveReview
+from game_record import build_record, serialize_record
 
 ROOT = Path(__file__).resolve().parent
 PIECES = dict(zip("RNBAKCP", "車馬相仕帥炮兵")) | dict(zip("rnbakcp", "車馬象士將砲卒"))
@@ -53,6 +55,8 @@ class GameWindow:
         self.review = MoveReview()
         self.game_finished = False
         self.playing_side = options.side
+        self.record_started_at = datetime.now().astimezone().isoformat(timespec='seconds')
+        self.record_result = None
         self.stage = None
         self.stopping = self.closing = self.terminal_status = False
         self.finishing = False
@@ -140,6 +144,14 @@ class GameWindow:
         self.stop_button = ttk.Button(controls, text="Stop", command=self.stop, state="disabled")
         self.stop_button.pack(side="left")
         ttk.Button(controls, text="Flip viewer", command=self.flip).pack(side="right")
+        self.export_button = ttk.Menubutton(controls, text='Export record')
+        self.export_button.pack(side='right', padx=8)
+        export_menu = tk.Menu(self.export_button, tearoff=False)
+        for label, format_name in (('Save Dpxq / DhtmlXQ…', 'dhtmlxq'), ('Save moves log…', 'text'), ('Save JSON record…', 'json')):
+            export_menu.add_command(label=label, command=lambda format_name=format_name: self.export_record(format_name))
+        export_menu.add_separator()
+        export_menu.add_command(label='Copy Dpxq code', command=self.copy_record)
+        self.export_button.configure(menu=export_menu)
         ttk.Label(frame, textvariable=self.status, wraplength=1020, font=("DejaVu Sans", 11, "bold")).pack(anchor="w", pady=(0, 10))
 
         body = ttk.Frame(frame)
@@ -253,6 +265,8 @@ class GameWindow:
         self.position, self.moves = START, []
         self.review.reset()
         self.game_finished = False
+        self.record_started_at = datetime.now().astimezone().isoformat(timespec='seconds')
+        self.record_result = None
         self.playing_side = self.side.get()
         self.terminal_status = False
         self.flipped = self.side.get() == 'black'
@@ -262,6 +276,42 @@ class GameWindow:
         self.score.set('—')
         self.score_detail.set('Start tracking to evaluate the position')
         self.update_review()
+
+    def current_record(self):
+        if not self.moves and not self.game_finished:
+            messagebox.showinfo('Export record', 'No moves have been recorded yet.')
+            return None
+        return build_record(self.moves, self.review.scores, playing_side=self.playing_side,
+                            result_text=self.record_result, started_at=self.record_started_at,
+                            game_finished=self.game_finished)
+
+    def export_record(self, format_name):
+        try:
+            record = self.current_record()
+            if record is None:
+                return
+            extension = '.json' if format_name == 'json' else '.txt'
+            suffix = '-dhtmlxq' if format_name == 'dhtmlxq' else '-moves' if format_name == 'text' else '-record'
+            filename = filedialog.asksaveasfilename(
+                title='Save game record', defaultextension=extension,
+                initialfile=datetime.now().astimezone().strftime('playok-%Y%m%d-%H%M%S') + suffix + extension,
+                filetypes=[('JSON record' if format_name == 'json' else 'Text record', '*' + extension), ('All files', '*')])
+            if filename:
+                Path(filename).write_text(serialize_record(record, format_name), encoding='utf-8')
+                self.write_log(f'Saved {record["move_count"]} tracked moves to {filename}')
+        except (ValueError, OSError) as error:
+            messagebox.showerror('Could not export record', str(error))
+
+    def copy_record(self):
+        try:
+            record = self.current_record()
+            if record is None:
+                return
+            self.root.clipboard_clear()
+            self.root.clipboard_append(serialize_record(record, 'dhtmlxq'))
+            self.write_log(f'Copied Dpxq code for {record["move_count"]} tracked moves. Paste it into the Dpxq converter.')
+        except (ValueError, tk.TclError) as error:
+            messagebox.showerror('Could not copy record', str(error))
 
     def review_action(self, action):
         if action == 'live':
@@ -459,6 +509,7 @@ class GameWindow:
                 self.write_log(event["message"])
             if kind == 'result':
                 self.last_result = event['message']
+                self.record_result = event['message']
                 self.game_finished = True
                 self.update_review()
         elif kind == "log":

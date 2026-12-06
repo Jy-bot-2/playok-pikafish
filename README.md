@@ -66,6 +66,20 @@ The visible PlayOK status text **player #1 wins** or **player #2 wins** ends the
 
 Use **First**, **Back**, **Next**, and **Last** below the board to step through the current game's recorded positions, or click a move in the history list. **Live** returns to the latest tracked position. Reviewing changes only the GUI view: live play and tracking continue independently, and incoming moves do not move the review cursor. The last-move highlight and any saved evaluation follow the reviewed position. You can also review after a game ends or after finishing the session. Choosing a new game resets this game's review history.
 
+### Export game records / 棋谱导出
+
+Click **Export record** in the GUI and choose:
+
+- **Save Dpxq / DhtmlXQ…** — save a UTF-8 text file containing `[DhtmlXQ]` code for the [Dpxq record converter and dynamic board](https://www.dpxq.com/hldcg/dhtmlxq/). The file includes the standard starting position, the move sequence, and saved evaluations as move comments. Use **Copy Dpxq code** to copy the same record for pasting into Dpxq tools.
+- **Save moves log…** — save a readable text log with numbered rounds, Red and Black moves in ICCS notation, the result banner, and saved evaluations.
+- **Save JSON record…** — save structured moves, the starting FEN, timestamps, result text, and Red-perspective evaluations for other software.
+
+Exports contain the full tracked move list at the time you export, even if the viewer is reviewing an earlier move. You can export during play or after the game finishes. Save the record **before choosing New game**, which resets the current game's history. No record is uploaded automatically.
+
+Only moves verified by the tracker are included; an unverified final move may be absent if the result banner appears before it can be read. The export keeps the original `player #1 wins` or `player #2 wins` message and leaves the color-based outcome unknown unless established; player numbers are not assumed to mean Red or Black. The DhtmlXQ coordinates and tags follow [Dpxq's published format](https://www.dpxq.com/hldcg/dhtmlxq/dhtmlxq_show.htm).
+
+### Engine search settings
+
 Set **Seconds / move** and **Depth**, then click **Apply settings** to change the search limits, including during a game. Depth `0` uses automatic depth, limited by time; a positive depth sets a maximum search depth. Pikafish stops searching when either the depth or time limit is reached, so it may not reach the chosen depth in the available time. The app still waits the configured move time before playing an early engine reply. A running search keeps its original settings; changes apply to the next engine move. Move time must be greater than 1.2 seconds. The screenshot interval remains 3.5–4 seconds independently of these settings.
 
 In command-line mode, add `--depth 18` to cap search at depth 18. Omit `--depth` to let the time limit determine the depth. For example: `python playok.py --engine /path/to/pikafish --movetime 5000 --depth 18 --side black`. These limits use Pikafish's [UCI search commands](https://github.com/official-pikafish/Pikafish/wiki/UCI-%26-Commands#go).
